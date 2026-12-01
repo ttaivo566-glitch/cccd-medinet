@@ -1,0 +1,117 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xep lai file vao dung thu muc
+        run: |
+          set -e
+          P=app/src/main
+          mkdir -p $P/java/vn/medinet/cccdscan $P/res/layout $P/res/values $P/res/drawable $P/res/mipmap-anydpi-v26
+          mv -f MainActivity.kt ScanActivity.kt FinderOverlayView.kt $P/java/vn/medinet/cccdscan/
+          mv -f activity_main.xml activity_scan.xml $P/res/layout/
+          mv -f themes.xml ic_launcher_background.xml $P/res/values/
+          mv -f ic_launcher_foreground.xml $P/res/drawable/
+          mv -f ic_launcher.xml $P/res/mipmap-anydpi-v26/
+          mv -f AndroidManifest.xml $P/
+          mv -f debug.keystore app/
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "vn.medinet.cccdscan"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "vn.medinet.cccdscan"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              signingConfigs {
+                  getByName("debug") {
+                      storeFile = file("debug.keystore")
+                      storePassword = "android"
+                      keyAlias = "androiddebugkey"
+                      keyPassword = "android"
+                  }
+              }
+
+              buildTypes {
+                  debug {
+                      signingConfig = signingConfigs.getByName("debug")
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("com.google.android.material:material:1.12.0")
+
+              val camerax = "1.3.4"
+              implementation("androidx.camera:camera-core:$camerax")
+              implementation("androidx.camera:camera-camera2:$camerax")
+              implementation("androidx.camera:camera-lifecycle:$camerax")
+              implementation("androidx.camera:camera-view:$camerax")
+
+              implementation("com.google.mlkit:barcode-scanning:17.3.0")
+          }
+          EOF
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Doi ten APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk CCCD-Medinet.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CCCD-Medinet-APK
+          path: CCCD-Medinet.apk
+
+      - name: Dang len Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Ban moi nhat
+          files: CCCD-Medinet.apk
