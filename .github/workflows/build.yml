@@ -25,21 +25,16 @@ jobs:
           fi
           echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Xep file vao dung thu muc
+      - name: Xep file vao dung thu muc (tu dong theo ten file)
         run: |
           set -e
           P=app/src/main
           J=$P/java/vn/medinet/cccdscan
           place() { if [ -f "$1" ]; then mkdir -p "$2"; mv -f "$1" "$2/"; fi; }
-          place MainActivity.kt $J
-          place ScanActivity.kt $J
-          place FinderOverlayView.kt $J
-          place UpdateChecker.kt $J
-          place activity_main.xml $P/res/layout
-          place activity_scan.xml $P/res/layout
-          place themes.xml $P/res/values
-          place ic_launcher_background.xml $P/res/values
-          place ic_launcher_foreground.xml $P/res/drawable
+          for f in *.kt; do place "$f" $J; done
+          for f in activity_*.xml; do place "$f" $P/res/layout; done
+          for f in bg_*.xml ic_launcher_foreground.xml; do place "$f" $P/res/drawable; done
+          for f in themes.xml colors.xml strings.xml ic_launcher_background.xml; do place "$f" $P/res/values; done
           place ic_launcher.xml $P/res/mipmap-anydpi-v26
           place file_paths.xml $P/res/xml
           place AndroidManifest.xml $P
