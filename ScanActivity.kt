@@ -40,7 +40,11 @@ class ScanActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_CCCD = "cccd"
+        const val EXTRA_NAME = "name"
+        const val EXTRA_DOB = "dob"
     }
+
+    private data class Cccd(val id: String, val name: String, val dob: String)
 
     private lateinit var previewView: PreviewView
     private lateinit var btnTorch: Button
@@ -142,9 +146,12 @@ class ScanActivity : AppCompatActivity() {
         scanner.process(image)
             .addOnSuccessListener { barcodes ->
                 for (b in barcodes) {
-                    val id = parseCccd(b.rawValue)
-                    if (id != null && finished.compareAndSet(false, true)) {
-                        runOnUiThread { onFound(id) }
+                    // Đọc theo UTF-8 để họ tên tiếng Việt không bị lỗi dấu
+                    val raw = b.rawBytes?.let { String(it, Charsets.UTF_8) }
+                        ?.takeIf { it.contains("|") } ?: b.rawValue
+                    val c = parseCccd(raw)
+                    if (c != null && finished.compareAndSet(false, true)) {
+                        runOnUiThread { onFound(c) }
                         break
                     }
                 }
@@ -153,27 +160,39 @@ class ScanActivity : AppCompatActivity() {
     }
 
     /**
-     * QR CCCD gắn chip: "số CCCD|số CMND cũ|Họ tên|Ngày sinh|Giới tính|Địa chỉ|Ngày cấp".
-     * Lấy số CCCD 12 số (phần đầu); không có thì lấy CMND 9 số.
+     * QR CCCD gắn chip: "số CCCD|số CMND cũ|Họ tên|Ngày sinh (ddMMyyyy)|Giới tính|Địa chỉ|Ngày cấp".
+     * Lấy số CCCD 12 số (phần đầu); không có thì lấy CMND 9 số. Địa chỉ không được dùng.
      */
-    private fun parseCccd(raw: String?): String? {
+    private fun parseCccd(raw: String?): Cccd? {
         if (raw.isNullOrBlank()) return null
         val parts = raw.split("|").map { it.trim() }
         val first = parts.getOrNull(0)
         val second = parts.getOrNull(1)
-        return when {
+        val id = when {
             first != null && first.matches(Regex("^\\d{12}$")) -> first
             second != null && second.matches(Regex("^\\d{9}$")) -> second
             first != null && first.matches(Regex("^\\d{9}$")) -> first
-            else -> null
+            else -> return null
         }
+        val name = parts.getOrNull(2)
+            ?.takeIf { it.length in 2..80 && !it.all { ch -> ch.isDigit() } } ?: ""
+        val d = parts.getOrNull(3) ?: ""
+        val dob = if (d.matches(Regex("^\\d{8}$")))
+            d.substring(0, 2) + "/" + d.substring(2, 4) + "/" + d.substring(4) else ""
+        return Cccd(id, name, dob)
     }
 
-    private fun onFound(cccd: String) {
+    private fun onFound(c: Cccd) {
         @Suppress("DEPRECATION")
         (getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
             ?.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
-        setResult(RESULT_OK, Intent().putExtra(EXTRA_CCCD, cccd))
+        setResult(
+            RESULT_OK,
+            Intent()
+                .putExtra(EXTRA_CCCD, c.id)
+                .putExtra(EXTRA_NAME, c.name)
+                .putExtra(EXTRA_DOB, c.dob)
+        )
         finish()
     }
 
