@@ -21,6 +21,12 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
     private lateinit var progress: ProgressBar
+    private lateinit var btnMode: Button
+
+    // Chế độ hiển thị: 0 = điện thoại (mặc định), 1 = rộng (900px), 2 = PC (1280px)
+    private val modeWidths = intArrayOf(0, 900, 1280)
+    private val modeLabels = arrayOf("Hiển thị: ĐT", "Hiển thị: Rộng", "Hiển thị: PC")
+    private var mode = 0
 
     private val homeUrl =
         "https://quanlyskcd.medinet.org.vn/app/main/dynamicreport/report/viewer-utility/KSKNCT_KiemTraNhanh_M11"
@@ -45,6 +51,16 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnHome).setOnClickListener { web.loadUrl(homeUrl) }
         findViewById<Button>(R.id.btnReload).setOnClickListener { web.reload() }
 
+        mode = getSharedPreferences("cfg", MODE_PRIVATE).getInt("mode", 0).coerceIn(0, 2)
+        btnMode = findViewById(R.id.btnMode)
+        btnMode.text = modeLabels[mode]
+        btnMode.setOnClickListener {
+            mode = (mode + 1) % modeWidths.size
+            getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("mode", mode).apply()
+            btnMode.text = modeLabels[mode]
+            web.reload()
+        }
+
         val s = web.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
@@ -67,7 +83,12 @@ class MainActivity : AppCompatActivity() {
                 progress.visibility = View.VISIBLE
             }
 
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                applyViewport()
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
+                applyViewport()
                 progress.visibility = View.GONE
                 CookieManager.getInstance().flush()
             }
@@ -95,6 +116,16 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         CookieManager.getInstance().flush()
+    }
+
+    /** Ép trang hiển thị theo bề rộng PC để bảng kết quả hiện đủ cột ngay khi cầm dọc. */
+    private fun applyViewport() {
+        val w = modeWidths[mode]
+        if (w == 0) return
+        val js = "(function(){var m=document.querySelector('meta[name=viewport]');" +
+            "if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}" +
+            "m.setAttribute('content','width=$w');})();"
+        web.evaluateJavascript(js, null)
     }
 
     /** Điền số vào ô CMND/CCCD rồi bấm nút Xem. Số chỉ gồm chữ số nên an toàn khi ghép vào JS. */
