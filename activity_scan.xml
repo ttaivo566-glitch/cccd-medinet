@@ -19,29 +19,35 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:orientation="horizontal"
-        android:padding="16dp">
+        android:padding="18dp">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTorch"
+            style="@style/Btn.Ghost"
             android:layout_width="0dp"
-            android:layout_height="56dp"
+            android:layout_height="52dp"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:text="Đèn: Tắt" />
+            android:text="Đèn: Tắt"
+            android:textSize="13sp" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnZoom"
+            style="@style/Btn.Ghost"
             android:layout_width="0dp"
-            android:layout_height="56dp"
+            android:layout_height="52dp"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:text="Zoom 2x" />
+            android:text="Zoom 2x"
+            android:textSize="13sp" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnClose"
+            style="@style/Btn.Scan"
             android:layout_width="0dp"
-            android:layout_height="56dp"
+            android:layout_height="52dp"
             android:layout_weight="1"
-            android:text="Đóng" />
+            android:text="Đóng"
+            android:textSize="13sp" />
     </LinearLayout>
 </FrameLayout>
