@@ -27,6 +27,7 @@ class MainActivity : AppCompatActivity() {
     private val modeWidths = intArrayOf(0, 900, 1280)
     private val modeLabels = arrayOf("Hiển thị: ĐT", "Hiển thị: Rộng", "Hiển thị: PC")
     private var mode = 0
+    private val updater = UpdateChecker(this)
 
     private val homeUrl =
         "https://quanlyskcd.medinet.org.vn/app/main/dynamicreport/report/viewer-utility/KSKNCT_KiemTraNhanh_M11"
@@ -105,7 +106,10 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(homeUrl)
+        if (savedInstanceState != null) web.restoreState(savedInstanceState) else {
+            web.loadUrl(homeUrl)
+            updater.checkAndPrompt()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
