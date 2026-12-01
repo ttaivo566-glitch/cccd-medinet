@@ -14,18 +14,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xep lai file vao dung thu muc
+      - name: Giai ma khoa ky tu Secrets
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+          KP: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$KP" ]; then
+            echo "::error::Thieu secret KEYSTORE_BASE64 hoac KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Xep file vao dung thu muc
         run: |
           set -e
           P=app/src/main
-          mkdir -p $P/java/vn/medinet/cccdscan $P/res/layout $P/res/values $P/res/drawable $P/res/mipmap-anydpi-v26
-          mv -f MainActivity.kt ScanActivity.kt FinderOverlayView.kt $P/java/vn/medinet/cccdscan/
-          mv -f activity_main.xml activity_scan.xml $P/res/layout/
-          mv -f themes.xml ic_launcher_background.xml $P/res/values/
-          mv -f ic_launcher_foreground.xml $P/res/drawable/
-          mv -f ic_launcher.xml $P/res/mipmap-anydpi-v26/
-          mv -f AndroidManifest.xml $P/
-          mv -f debug.keystore app/
+          J=$P/java/vn/medinet/cccdscan
+          place() { if [ -f "$1" ]; then mkdir -p "$2"; mv -f "$1" "$2/"; fi; }
+          place MainActivity.kt $J
+          place ScanActivity.kt $J
+          place FinderOverlayView.kt $J
+          place UpdateChecker.kt $J
+          place activity_main.xml $P/res/layout
+          place activity_scan.xml $P/res/layout
+          place themes.xml $P/res/values
+          place ic_launcher_background.xml $P/res/values
+          place ic_launcher_foreground.xml $P/res/drawable
+          place ic_launcher.xml $P/res/mipmap-anydpi-v26
+          place file_paths.xml $P/res/xml
+          place AndroidManifest.xml $P
+          rm -f debug.keystore app/debug.keystore
+          mkdir -p app
           cat > build.gradle.kts <<'EOF'
           plugins {
               id("com.android.application") version "8.5.2" apply false
@@ -38,6 +57,9 @@ jobs:
               id("org.jetbrains.kotlin.android")
           }
 
+          // Số phiên bản tăng theo số lần build trên GitHub, để app so sánh được bản cũ/mới
+          val vCode = project.findProperty("appVersionCode")?.toString()?.toIntOrNull() ?: 1
+
           android {
               namespace = "vn.medinet.cccdscan"
               compileSdk = 34
@@ -46,23 +68,32 @@ jobs:
                   applicationId = "vn.medinet.cccdscan"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 1
-                  versionName = "1.0"
+                  versionCode = vCode
+                  versionName = "1.0.$vCode"
               }
 
+              // Khóa ký lấy từ GitHub Secrets (không nằm trong repo)
               signingConfigs {
-                  getByName("debug") {
-                      storeFile = file("debug.keystore")
-                      storePassword = "android"
-                      keyAlias = "androiddebugkey"
-                      keyPassword = "android"
+                  create("release") {
+                      val path = System.getenv("KEYSTORE_PATH")
+                      if (path != null) {
+                          storeFile = file(path)
+                          storePassword = System.getenv("KEYSTORE_PASSWORD")
+                          keyAlias = "cccd"
+                          keyPassword = System.getenv("KEYSTORE_PASSWORD")
+                      }
                   }
               }
 
               buildTypes {
-                  debug {
-                      signingConfig = signingConfigs.getByName("debug")
+                  release {
+                      isMinifyEnabled = false
+                      signingConfig = signingConfigs.getByName("release")
                   }
+              }
+
+              lint {
+                  checkReleaseBuilds = false
               }
 
               compileOptions {
@@ -98,20 +129,21 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build APK (release)
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease --no-daemon -PappVersionCode=${{ github.run_number }}
 
       - name: Doi ten APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk CCCD-Medinet.apk
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CCCD-Medinet-APK
-          path: CCCD-Medinet.apk
+        run: cp app/build/outputs/apk/release/app-release.apk CCCD-Medinet.apk
 
       - name: Dang len Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Ban moi nhat
+          name: Ban moi nhat (so ${{ github.run_number }})
+          body: |
+            versionCode=${{ github.run_number }}
+            ${{ github.event.head_commit.message }}
           files: CCCD-Medinet.apk
